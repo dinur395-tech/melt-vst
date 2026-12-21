@@ -1,0 +1,48 @@
+name: Build MELT (Windows VST3)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Clone JUCE (if not present)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "JUCE/CMakeLists.txt")) {
+            git clone --depth 1 --branch 8.0.4 https://github.com/juce-framework/JUCE.git JUCE
+          }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build Release
+        run: cmake --build build --target MELT_VST3
+
+      # Zip the bundle first so the download contains the MELT.vst3
+      # folder itself (upload-artifact would otherwise strip it and leave
+      # only Contents/, which FL Studio cannot load as-is).
+      - name: Package VST3
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/MELT_artefacts/Release/VST3/MELT.vst3" `
+            -DestinationPath "MELT-Windows-VST3.zip" -Force
+
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: MELT-Windows-VST3
+          path: MELT-Windows-VST3.zip
+          if-no-files-found: error
